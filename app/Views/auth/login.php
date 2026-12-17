@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>เข้าสู่ระบบเจ้าหน้าที่ | SKJ Live Chat Portal</title>
-    <link rel="icon" type="image/png" href="https://skj.ac.th/assets/img/logo/logo-skj.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="<?= base_url('public/assets/images/pwa-192.png') ?>">
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -110,7 +110,7 @@
     <div class="login-card">
         <div class="login-header">
             <div class="login-logo">
-                <img src="<?= base_url('public/assets/images/logo-skj.png') ?>" alt="SKJ Logo" onerror="this.onerror=null;this.src='https://ui-avatars.com/api/?name=SKJ&background=fce4ec&color=c2185b';">
+                <img src="<?= base_url('public/assets/images/pwa-192.png') ?>" alt="SKJ Live Chat" onerror="this.onerror=null;this.src='https://ui-avatars.com/api/?name=SKJ&background=fce4ec&color=c2185b';">
             </div>
             <div class="login-title">SKJ Live Chat Desk</div>
             <div class="login-subtitle">ระบบจัดการแชทและคลังความรู้ AI ประจำโรงเรียน</div>

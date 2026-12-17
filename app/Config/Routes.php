@@ -25,6 +25,12 @@ $routes->setAutoRoute(false);
 
 // Root
 $routes->get('/', 'ChatDesk::index');
+$routes->group('push', function ($routes) {
+    $routes->get('public-key', 'PushNotifications::publicKey');
+    $routes->post('status', 'PushNotifications::status');
+    $routes->post('subscribe', 'PushNotifications::subscribe');
+    $routes->post('unsubscribe', 'PushNotifications::unsubscribe');
+});
 
 // Authentication (Google OAuth 2.0)
 $routes->group('auth', function ($routes) {

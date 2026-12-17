@@ -1367,6 +1367,14 @@
     let currentSessionId = null;
     let currentSessionData = null;
     let pollingInterval = null;
+    // Only installed phone/tablet apps pause read-marking when backgrounded.
+    const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+        || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isInstalledApp = window.matchMedia('(display-mode: standalone)').matches
+        || window.navigator.standalone === true;
+    function shouldRefreshConversation() {
+        return !(isMobileDevice && isInstalledApp && document.visibilityState !== 'visible');
+    }
     let pendingAttachment = null;
     let deskLastMsgId = 0;
     let renderedDeskMsgIds = new Set();
@@ -1379,6 +1387,9 @@
             }
         });
         pollingInterval = setInterval(loadQueue, 3000);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') loadQueue();
+        });
 
         const textarea = document.getElementById('chatInputMessage');
         
@@ -1614,7 +1625,7 @@
                     updateBadges(data.stats);
 
                     // If a session is open, refresh messages incrementally
-                    if (currentSessionId) {
+                    if (currentSessionId && shouldRefreshConversation()) {
                         refreshCurrentSession(false);
                     }
                 }
@@ -1636,7 +1647,7 @@
         } else {
             const sidebarBadge = document.getElementById('sidebarUnreadBadge');
             if (sidebarBadge) {
-                const unread = stats.unassigned || 0;
+                const unread = stats.unread || 0;
                 sidebarBadge.innerText = unread > 99 ? '99+' : unread;
                 sidebarBadge.classList.toggle('d-none', unread === 0);
             }
@@ -1723,7 +1734,7 @@
 
     // Incremental Message Polling
     function refreshCurrentSession(isInitial = false) {
-        if (!currentSessionId) return;
+        if (!currentSessionId || !shouldRefreshConversation()) return;
 
         const url = `${BASE_URL}/chat/session/${currentSessionId}${isInitial ? '' : `?after_id=${deskLastMsgId}`}`;
 
@@ -1875,7 +1886,7 @@
             : `https://ui-avatars.com/api/?name=${encodeURIComponent(m.sender_name || 'User')}&background=e3f2fd&color=1976d2`;
 
         if (isBot) {
-            avatar = `${BASE_URL}/public/assets/images/logo-skj.png`;
+            avatar = `${BASE_URL}/public/assets/images/pwa-192.png`;
         }
 
         let attachmentHtml = '';

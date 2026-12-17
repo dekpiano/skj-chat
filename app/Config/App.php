@@ -72,6 +72,8 @@ class App extends BaseConfig
      * @var string
      */
     public $uriProtocol = 'REQUEST_URI';
+    /** Characters permitted in URI segments (required by newer CI4 router). */
+    public $permittedURIChars = 'a-z 0-9~%.:_\\-';
 
     /**
      * --------------------------------------------------------------------------

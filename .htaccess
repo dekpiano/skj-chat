@@ -21,6 +21,10 @@ Options All -Indexes
 	Options +FollowSymlinks
 	RewriteEngine On
 
+	# Serve PWA assets at application-root URLs so the worker controls the desk.
+	RewriteRule ^service-worker\.js$ public/service-worker.js [L]
+	RewriteRule ^manifest\.webmanifest$ public/manifest.webmanifest [L]
+
 	# If you installed CodeIgniter in a subfolder, you will need to
 	# change the following line to match the subfolder you need.
 	# http://httpd.apache.org/docs/current/mod/mod_rewrite.html#rewritebase
@@ -60,6 +64,7 @@ Options All -Indexes
 
 # Add mime types for fonts
 <IfModule mod_mime.c>
+    AddType application/manifest+json .webmanifest
     AddType application/font-woff .woff
     AddType application/font-woff2 .woff2
     AddType application/x-font-ttf .ttf

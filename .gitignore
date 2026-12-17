@@ -7,7 +7,6 @@
 # Composer
 vendor/
 composer.phar
-composer.lock
 
 # CodeIgniter Writable
 writable/cache/*

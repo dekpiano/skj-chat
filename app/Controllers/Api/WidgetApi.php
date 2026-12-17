@@ -176,10 +176,12 @@ class WidgetApi extends BaseController
         $msgId = $this->db->insertID();
 
         // Update session
-        $this->db->table('tb_chat_sessions')->where('session_id', $session->session_id)->update([
-            'updated_at'          => $now,
-            'unread_admin_count'  => $session->unread_admin_count + 1,
-        ]);
+        $this->db->table('tb_chat_sessions')->where('session_id', $session->session_id)
+            ->set('updated_at', $now)
+            ->set('unread_admin_count', 'COALESCE(unread_admin_count, 0) + 1', false)
+            ->update();
+
+        \App\Libraries\StaffPushNotifier::notifyIncomingMessage($this->db, $session, $message);
 
         // Send Telegram alert
         $this->sendTelegramAlert($session, $message, $attachmentUrl);

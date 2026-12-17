@@ -1044,7 +1044,7 @@
         <div class="skj-header">
             <div class="skj-header-info">
                 <div class="skj-header-avatar-wrap">
-                    <img src="${CHAT_SERVER}/public/assets/images/logo-skj.png" class="skj-header-logo" alt="SKJ Logo" onerror="this.onerror=null;this.src='https://ui-avatars.com/api/?name=SKJ&background=ffffff&color=e91e63';">
+                    <img src="${CHAT_SERVER}/public/assets/images/pwa-192.png" class="skj-header-logo" alt="SKJ Live Chat" onerror="this.onerror=null;this.src='https://ui-avatars.com/api/?name=SKJ&background=ffffff&color=e91e63';">
                     <span class="skj-header-status-dot" title="ระบบออนไลน์พร้อมให้บริการ"></span>
                 </div>
                 <div class="skj-header-text">
@@ -1073,7 +1073,7 @@
 
         <!-- Start Screen -->
         <div id="skjStartScreen" class="skj-start-screen" style="display: ${currentToken ? 'none' : 'flex'};">
-            <img src="${CHAT_SERVER}/public/assets/images/logo-skj.png" class="skj-start-logo" alt="Logo" onerror="this.onerror=null;this.src='https://ui-avatars.com/api/?name=SKJ&background=fce4ec&color=c2185b';">
+            <img src="${CHAT_SERVER}/public/assets/images/pwa-192.png" class="skj-start-logo" alt="SKJ Live Chat" onerror="this.onerror=null;this.src='https://ui-avatars.com/api/?name=SKJ&background=fce4ec&color=c2185b';">
             <h5>ยินดีต้อนรับสู่ SKJ Live Chat</h5>
             <p>โรงเรียนสวนกุหลาบวิทยาลัย (จิรประวัติ) นครสวรรค์<br>น้องกุหลาบ AI และคุณครูเจ้าหน้าที่ยินดีให้บริการค่ะ 🌸</p>
 

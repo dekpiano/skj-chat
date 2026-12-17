@@ -2,7 +2,10 @@
 <html lang="th">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#e91e63">
+    <link rel="manifest" href="<?= base_url('manifest.webmanifest') ?>">
+    <link rel="apple-touch-icon" href="<?= base_url('public/assets/images/pwa-192.png') ?>">
     <script>
         (function() {
             const savedTheme = localStorage.getItem('skj_theme') || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
@@ -11,7 +14,7 @@
         })();
     </script>
     <title><?= esc($title ?? 'SKJ Live Chat') ?> | ระบบสนทนาสดโรงเรียนสวนกุหลาบวิทยาลัย (จิรประวัติ) นครสวรรค์</title>
-    <link rel="icon" type="image/png" href="https://skj.ac.th/assets/img/logo/logo-skj.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="<?= base_url('public/assets/images/pwa-192.png') ?>">
     
     <!-- Google Fonts: K2D & Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -815,6 +818,36 @@
                 margin-left: 0;
             }
         }
+        @media (max-width: 576px) {
+            .app-topbar { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+            .app-main { padding: 12px max(10px, env(safe-area-inset-right)) calc(82px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+            .app-sidebar { padding-bottom: env(safe-area-inset-bottom); }
+            .mobile-bottom-nav { display: grid !important; }
+        }
+        .mobile-bottom-nav {
+            display: none;
+            position: fixed;
+            z-index: 998;
+            left: 0; right: 0; bottom: 0;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            padding: 7px max(8px, env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+            background: rgba(255,255,255,.94);
+            border-top: 1px solid rgba(226,232,240,.9);
+            box-shadow: 0 -8px 24px rgba(15,23,42,.08);
+            backdrop-filter: blur(16px);
+        }
+        .mobile-bottom-nav a {
+            min-width: 0; min-height: 52px; border-radius: 13px;
+            display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px;
+            color: #64748b; text-decoration: none; font-size: .66rem; line-height: 1.35;
+            transition: color .18s ease, background .18s ease, transform .18s ease;
+        }
+        .mobile-bottom-nav a i { font-size: 1.08rem; }
+        .mobile-bottom-nav a.active { color: var(--skj-pink-dark); background: var(--skj-pink-light); font-weight: 700; }
+        .mobile-bottom-nav a:active { transform: scale(.96); }
+        [data-bs-theme="dark"] .mobile-bottom-nav { background: rgba(15,23,42,.95); border-color: #334155; }
+        [data-bs-theme="dark"] .mobile-bottom-nav a { color: #cbd5e1; }
+        [data-bs-theme="dark"] .mobile-bottom-nav a.active { color: #f9a8d4; background: rgba(233,30,99,.2); }
     </style>
 </head>
 <body>
@@ -822,7 +855,7 @@
     <!-- Sidebar -->
     <aside class="app-sidebar" id="appSidebar">
         <div class="sidebar-brand">
-            <img src="<?= base_url('public/assets/images/logo-skj.png') ?>" alt="SKJ Logo" onerror="this.onerror=null;this.src='https://ui-avatars.com/api/?name=SKJ&background=fce4ec&color=c2185b';">
+            <img src="<?= base_url('public/assets/images/pwa-192.png') ?>" alt="SKJ Live Chat" onerror="this.onerror=null;this.src='https://ui-avatars.com/api/?name=SKJ&background=fce4ec&color=c2185b';">
             <div class="sidebar-brand-text">
                 <div class="title">SKJ LiveChat</div>
                 <div class="subtitle">Agent Desk & Bot Portal</div>
@@ -830,6 +863,8 @@
         </div>
 
         <div class="sidebar-menu">
+            <button type="button" class="btn btn-sm btn-outline-primary w-100 mb-2" id="enablePushNotifications"><i class="fa-solid fa-bell"></i> เปิดแจ้งเตือนบนอุปกรณ์นี้</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary w-100 mb-2 d-none" id="installPwaButton"><i class="fa-solid fa-mobile-screen-button"></i> ติดตั้งแอป SKJ Chat</button>
             <div class="menu-label">สนทนาสด (Live Operations)</div>
             <a href="<?= base_url('chat/desk') ?>" class="sidebar-link <?= ($activeMenu === 'chat_desk') ? 'active' : '' ?>">
                 <i class="fa-solid fa-headset"></i>
@@ -957,6 +992,16 @@
     <main class="app-main">
         <?= $this->renderSection('content') ?>
     </main>
+
+    <?php if (!empty($currentAgent)): ?>
+    <nav class="mobile-bottom-nav" aria-label="เมนูหลักสำหรับมือถือ">
+        <a href="<?= base_url('chat/desk') ?>" class="<?= ($activeMenu === 'chat_desk') ? 'active' : '' ?>" <?= ($activeMenu === 'chat_desk') ? 'aria-current="page"' : '' ?>><i class="fa-solid fa-comments"></i><span>แชต</span></a>
+        <a href="<?= base_url('canned') ?>" class="<?= ($activeMenu === 'canned_replies') ? 'active' : '' ?>" <?= ($activeMenu === 'canned_replies') ? 'aria-current="page"' : '' ?>><i class="fa-solid fa-bolt"></i><span>ข้อความด่วน</span></a>
+        <a href="<?= base_url('analytics') ?>" class="<?= ($activeMenu === 'analytics') ? 'active' : '' ?>" <?= ($activeMenu === 'analytics') ? 'aria-current="page"' : '' ?>><i class="fa-solid fa-chart-line"></i><span>รายงาน</span></a>
+        <a href="<?= base_url('agents') ?>" class="<?= ($activeMenu === 'agents') ? 'active' : '' ?>" <?= ($activeMenu === 'agents') ? 'aria-current="page"' : '' ?>><i class="fa-solid fa-users"></i><span>ทีมงาน</span></a>
+        <a href="<?= base_url('settings/ai') ?>" class="<?= ($activeMenu === 'ai_settings') ? 'active' : '' ?>" <?= ($activeMenu === 'ai_settings') ? 'aria-current="page"' : '' ?>><i class="fa-solid fa-sliders"></i><span>ตั้งค่า</span></a>
+    </nav>
+    <?php endif; ?>
 
     <!-- Audio Beep for Incoming Messages -->
     <audio id="chatNotifyAudio" preload="auto">
@@ -1140,16 +1185,19 @@
 
             function syncSidebarBadges(stats) {
                 if (!stats) return;
+                const badgeCount = Math.max(0, parseInt(stats.unread, 10) || 0);
+                if (badgeCount > 0 && 'setAppBadge' in navigator) navigator.setAppBadge(badgeCount).catch(() => {});
+                else if (badgeCount === 0 && 'clearAppBadge' in navigator) navigator.clearAppBadge().catch(() => {});
                 const unread = parseInt(stats.unassigned || 0, 10);
                 const sidebarBadge = document.getElementById('sidebarUnreadBadge');
                 const queueCardCount = document.getElementById('sidebarQueueWaitingCount');
 
                 if (sidebarBadge) {
                     const prevCount = parseInt(sidebarBadge.innerText, 10) || 0;
-                    sidebarBadge.innerText = unread > 99 ? '99+' : unread;
-                    sidebarBadge.classList.toggle('d-none', unread === 0);
+                    sidebarBadge.innerText = badgeCount > 99 ? '99+' : badgeCount;
+                    sidebarBadge.classList.toggle('d-none', badgeCount === 0);
 
-                    if (unread > 0 && unread !== prevCount) {
+                    if (badgeCount > 0 && badgeCount !== prevCount) {
                         sidebarBadge.classList.remove('sidebar-badge-pop');
                         void sidebarBadge.offsetWidth; // trigger reflow
                         sidebarBadge.classList.add('sidebar-badge-pop');
@@ -1192,6 +1240,88 @@
                     setTimeout(pollSidebarStatus, 1000);
                     setInterval(pollSidebarStatus, 12000);
                 });
+            }
+        })();
+
+        // Installable staff PWA and explicit opt-in for authenticated staff push notifications.
+        (function() {
+            if (!('serviceWorker' in navigator)) return;
+            navigator.serviceWorker.register('<?= base_url('service-worker.js') ?>').catch(() => {});
+            let installPrompt = null;
+            const installButton = document.getElementById('installPwaButton');
+            const isInstalled = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+            if (installButton && !isInstalled) installButton.classList.remove('d-none');
+            window.addEventListener('beforeinstallprompt', (event) => {
+                event.preventDefault(); installPrompt = event;
+                if (installButton) installButton.classList.remove('d-none');
+            });
+            installButton?.addEventListener('click', async () => {
+                if (!installPrompt) {
+                    const ua = navigator.userAgent;
+                    let help = 'เบราว์เซอร์นี้ยังไม่มีปุ่มติดตั้งอัตโนมัติ กรุณาเปิดเมนูเบราว์เซอร์แล้วเลือกติดตั้งแอป หรือเปิดด้วย Chrome/Edge';
+                    if (/iPhone|iPad|iPod/.test(ua)) help = 'บน iPhone/iPad ให้เปิดด้วย Safari แตะปุ่มแชร์ แล้วเลือก “เพิ่มไปยังหน้าจอโฮม”';
+                    else if (/Macintosh|Mac OS X/.test(ua)) help = 'บน Mac ให้เปิดด้วย Chrome/Edge แล้วเลือกไอคอนติดตั้งที่แถบที่อยู่ หรือใช้ Safari > File > Add to Dock';
+                    else if (/Windows|Linux|CrOS/.test(ua)) help = 'บนคอมพิวเตอร์ ให้เปิดด้วย Chrome/Edge แล้วเลือกไอคอนติดตั้งที่ท้ายแถบที่อยู่ หรือเมนู ⋮ > ติดตั้ง SKJ Live Chat';
+                    alert(help); return;
+                }
+                installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null;
+                if (installButton) installButton.classList.add('d-none');
+            });
+            window.addEventListener('appinstalled', () => installButton?.classList.add('d-none'));
+
+            const pushButton = document.getElementById('enablePushNotifications');
+            async function refreshPushStatus() {
+                if (!pushButton || !('Notification' in window) || Notification.permission !== 'granted' || !('PushManager' in window)) return;
+                try {
+                    const registration = await navigator.serviceWorker.register('<?= base_url('service-worker.js') ?>');
+                    const subscription = await registration.pushManager.getSubscription();
+                    if (!subscription) return;
+                    const response = await fetch(`${BASE_URL}/push/status`, {
+                        method: 'POST', credentials: 'same-origin', cache: 'no-store',
+                        headers: {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
+                        body: JSON.stringify({endpoint: subscription.endpoint})
+                    });
+                    if (!response.ok || response.redirected) return;
+                    const status = await response.json();
+                    if (status.registered) {
+                        pushButton.innerHTML = '<i class="fa-solid fa-bell"></i> เปิดรับแจ้งเตือนแล้ว';
+                        pushButton.disabled = true;
+                    }
+                } catch (error) { console.warn('Unable to check notification status', error); }
+            }
+            refreshPushStatus();
+            pushButton?.addEventListener('click', async () => {
+                if (!window.isSecureContext) { alert('การแจ้งเตือนต้องเปิดผ่าน HTTPS ที่มีใบรับรองถูกต้อง'); return; }
+                const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+                if (isAppleMobile && !isInstalled) { alert('บน iPhone/iPad ให้เพิ่มแอปไปยังหน้าจอโฮม แล้วเปิดแอปจากหน้าจอโฮมเพื่อเปิดแจ้งเตือน'); return; }
+                if (!('PushManager' in window) || !('Notification' in window)) {
+                    alert('อุปกรณ์หรือเบราว์เซอร์นี้ยังไม่รองรับ Push Notification'); return;
+                }
+                try {
+                    const permission = await Notification.requestPermission();
+                    if (permission !== 'granted') { alert('ยังไม่ได้รับอนุญาตแจ้งเตือน หากเคยกดปฏิเสธ ให้เปิดสิทธิ์การแจ้งเตือนในการตั้งค่าเว็บไซต์ของเบราว์เซอร์'); return; }
+                    const keyResponse = await fetch(`${BASE_URL}/push/public-key`, { credentials: 'same-origin' });
+                    const { publicKey } = await keyResponse.json();
+                    if (!publicKey) { alert('ระบบยังไม่ได้ตั้งค่า VAPID key สำหรับ Push Notification'); return; }
+                    await navigator.serviceWorker.register('<?= base_url('service-worker.js') ?>');
+                    const registration = await Promise.race([
+                        navigator.serviceWorker.ready,
+                        new Promise((_, reject) => setTimeout(() => reject(new Error('Service Worker ยังไม่พร้อม กรุณาตรวจ HTTPS และรีเฟรชหน้า')), 15000))
+                    ]);
+                    const subscription = await registration.pushManager.getSubscription() || await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
+                    const response = await fetch(`${BASE_URL}/push/subscribe`, { method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}, body: JSON.stringify(subscription) });
+                    if (response.redirected) throw new Error('กรุณาเข้าสู่ระบบใหม่ก่อนเปิดแจ้งเตือน');
+                    if (!response.ok) throw new Error('สมัครรับการแจ้งเตือนไม่สำเร็จ');
+                    const result = await response.json();
+                    if (result.status !== 'success') throw new Error(result.message || 'บันทึกการแจ้งเตือนไม่สำเร็จ');
+                    pushButton.innerHTML = '<i class="fa-solid fa-bell"></i> เปิดรับแจ้งเตือนแล้ว';
+                    pushButton.disabled = true;
+                } catch (error) { alert(error.message || 'ไม่สามารถเปิดการแจ้งเตือนได้'); }
+            });
+            function urlBase64ToUint8Array(value) {
+                const padding = '='.repeat((4 - value.length % 4) % 4);
+                const raw = atob((value + padding).replace(/-/g, '+').replace(/_/g, '/'));
+                return Uint8Array.from([...raw].map((char) => char.charCodeAt(0)));
             }
         })();
 

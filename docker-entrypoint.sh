@@ -11,6 +11,10 @@ else
     echo "✅ Vendor folder already exists, skipping composer install."
 fi
 
+# Reconcile dependencies on startup as the project is bind-mounted over vendor.
+cd /var/www/html
+composer install --no-interaction --optimize-autoloader --classmap-authoritative
+
 # รัน Apache ใน foreground
 echo "🚀 Starting Apache..."
 exec apache2-foreground

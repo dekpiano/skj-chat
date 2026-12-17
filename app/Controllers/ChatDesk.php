@@ -98,6 +98,7 @@ class ChatDesk extends BaseController
 
         // Stats summary for tab badges
         $stats = [
+            'unread'     => (int) ($this->db->table('tb_chat_sessions')->selectSum('unread_admin_count')->get()->getRow()->unread_admin_count ?? 0),
             'active'     => $this->db->table('tb_chat_sessions')->where('status', 'active')->countAllResults(),
             'unassigned' => $this->db->table('tb_chat_sessions')->where('status', 'active')->where('assigned_agent_id IS NULL')->countAllResults(),
             'mine'       => $this->db->table('tb_chat_sessions')->where('status', 'active')->where('assigned_agent_id', $this->currentAgent->agent_id)->countAllResults(),
