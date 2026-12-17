@@ -236,10 +236,19 @@ class ChatDesk extends BaseController
             return $this->response->setJSON(['status' => 'error', 'message' => 'ไฟล์ไม่ถูกต้องหรือมีขนาดใหญ่เกินไป']);
         }
 
-        $allowedExts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'zip'];
+        $allowedMimes = [
+            'jpg' => ['image/jpeg'], 'jpeg' => ['image/jpeg'], 'png' => ['image/png'],
+            'gif' => ['image/gif'], 'webp' => ['image/webp'], 'pdf' => ['application/pdf'],
+            'doc' => ['application/msword'],
+            'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+            'xls' => ['application/vnd.ms-excel', 'application/cdfv2'],
+            'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+            'zip' => ['application/zip', 'application/x-zip', 'application/x-zip-compressed'],
+        ];
         $ext = strtolower($file->getClientExtension());
+        $mime = strtolower($file->getMimeType() ?? '');
 
-        if (!in_array($ext, $allowedExts)) {
+        if (!isset($allowedMimes[$ext]) || !in_array($mime, $allowedMimes[$ext], true)) {
             return $this->response->setJSON(['status' => 'error', 'message' => 'ประเภทไฟล์ไม่ได้รับอนุญาต (รองรับเฉพาะ รูปภาพ, PDF, Office, Zip)']);
         }
 
@@ -337,7 +346,7 @@ class ChatDesk extends BaseController
             return $this->response->setJSON(['status' => 'error', 'message' => 'ไม่พบเซสชัน']);
         }
 
-        $botMessage = $this->generateAiReplyForSession($session);
+        $botMessage = $this->generateAiReplyForSession($session, null, true);
         if ($botMessage) {
             return $this->response->setJSON([
                 'status'  => 'success',
@@ -443,7 +452,7 @@ class ChatDesk extends BaseController
         }
 
         $aiConfig = $this->db->table('tb_chat_ai_config')->where('ai_id', 1)->get()->getRow();
-        if (!$aiConfig || empty($aiConfig->ai_api_key)) {
+        if (!$aiConfig) {
             return ['status' => 'error', 'message' => 'ยังไม่ได้ตั้งค่า Google Gemini API Key ในระบบ'];
         }
 
@@ -458,57 +467,14 @@ class ChatDesk extends BaseController
 
         $userPrompt = "บทสนทนาที่ต้องการให้สกัดความรู้:\n\n" . $dialogue;
 
-        $primaryModel = $aiConfig->ai_model ?: 'gemini-3.5-flash';
-        $modelsToTry = array_values(array_unique(array_filter([
-            $primaryModel,
-            'gemini-3.5-flash',
-            'gemini-3.5-flash-lite',
-            'gemini-flash-latest',
-            'gemini-3.1-flash-lite'
-        ])));
-
-        $client = \Config\Services::curlrequest();
-        $extractedData = null;
-
-        foreach ($modelsToTry as $modelName) {
-            $url = "https://generativelanguage.googleapis.com/v1beta/models/{$modelName}:generateContent?key=" . $aiConfig->ai_api_key;
-
-            try {
-                $res = $client->post($url, [
-                    'json' => [
-                        'systemInstruction' => [
-                            'parts' => [['text' => $systemPrompt]]
-                        ],
-                        'contents' => [
-                            [
-                                'role'  => 'user',
-                                'parts' => [['text' => $userPrompt]]
-                            ]
-                        ],
-                        'generationConfig' => [
-                            'temperature'       => 0.2,
-                            'maxOutputTokens'   => 1500,
-                            'responseMimeType'  => 'application/json'
-                        ]
-                    ],
-                    'http_errors' => false,
-                    'timeout'     => 20
-                ]);
-
-                $result = json_decode($res->getBody(), true);
-                if (isset($result['candidates'][0]['content']['parts'][0]['text'])) {
-                    $jsonText = trim($result['candidates'][0]['content']['parts'][0]['text']);
-                    $jsonText = preg_replace('/^```(?:json)?\s*/i', '', $jsonText);
-                    $jsonText = preg_replace('/\s*```$/', '', $jsonText);
-                    $parsed = json_decode($jsonText, true);
-                    if ($parsed && !empty($parsed['title']) && !empty($parsed['summary'])) {
-                        $extractedData = $parsed;
-                        break;
-                    }
-                }
-            } catch (\Exception $e) {}
-        }
-
+        $reply = (new \App\Libraries\AiProvider())->generate($aiConfig, $systemPrompt, [
+            ['role' => 'user', 'parts' => [['text' => $userPrompt]]],
+        ]);
+        $jsonText = trim($reply['text'] ?? '');
+        $jsonText = preg_replace('/^\x60\x60\x60(?:json)?\s*/i', '', $jsonText);
+        $jsonText = preg_replace('/\s*\x60\x60\x60$/', '', $jsonText);
+        $parsed = json_decode($jsonText, true);
+        $extractedData = is_array($parsed) && !empty($parsed['title']) && !empty($parsed['summary']) ? $parsed : null;
         if (!$extractedData) {
             return ['status' => 'error', 'message' => 'ไม่สามารถสกัดความรู้ด้วย AI ได้ กรุณาลองใหม่อีกครั้ง'];
         }

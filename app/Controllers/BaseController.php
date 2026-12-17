@@ -104,7 +104,7 @@ abstract class BaseController extends Controller
         return null;
     }
 
-    public function generateAiReplyForSession($session, $userMsg = null)
+    public function generateAiReplyForSession($session, $userMsg = null, bool $manual = false)
     {
         if (is_numeric($session)) {
             $session = $this->db->table('tb_chat_sessions')->where('session_id', $session)->get()->getRow();
@@ -112,7 +112,7 @@ abstract class BaseController extends Controller
         if (!$session) return null;
 
         $aiConfig = $this->db->table('tb_chat_ai_config')->where('ai_id', 1)->get()->getRow();
-        if (!$aiConfig || $aiConfig->ai_status !== 'on' || empty($aiConfig->ai_api_key)) {
+        if (!$aiConfig || $aiConfig->ai_status !== 'on') {
             return null;
         }
 
@@ -131,10 +131,7 @@ abstract class BaseController extends Controller
 
         // Load Knowledge Base
         $knowledgeItems = $this->db->table('tb_chat_ai_knowledge')->where('status', 'on')->get()->getResult();
-        $knowledgeText = '';
-        foreach ($knowledgeItems as $k) {
-            $knowledgeText .= "--- ข้อมูล: {$k->title} ---\n" . mb_substr($k->content, 0, 2000) . "\n\n";
-        }
+        $knowledgeText = (new \App\Libraries\KnowledgeSelector())->select($knowledgeItems, $userMsg);
 
         $formatGuide = "\n\nกฎการเรียบเรียงและตอบคำถาม (สำคัญมาก):\n"
                      . "- เรียบเรียงประโยคและข้อความให้อ่านง่าย ลื่นไหล สละสลวย เหมือนอ่านบทความหรือหนังสือ\n"
@@ -147,9 +144,6 @@ abstract class BaseController extends Controller
 
         $systemInstruction = ($aiConfig->ai_system_prompt ?? '') . $formatGuide . "\n\n"
                            . "คลังข้อมูลอ้างอิงของโรงเรียน (Knowledge Base):\n" . $knowledgeText;
-
-        $primaryModel = $aiConfig->ai_model ?: 'gemini-3.5-flash';
-        $client = \Config\Services::curlrequest();
 
         // Fetch last 6 messages for context
         $history = $this->db->table('tb_chat_messages')
@@ -188,63 +182,28 @@ abstract class BaseController extends Controller
             ];
         }
 
-        $modelsToTry = array_values(array_unique(array_filter([
-            $primaryModel,
-            'gemini-3.5-flash',
-            'gemini-3.5-flash-lite',
-            'gemini-flash-latest',
-            'gemini-3.1-flash-lite'
-        ])));
+        $reply = (new \App\Libraries\AiProvider())->generate($aiConfig, $systemInstruction, $contents);
+        if (!$reply) return null;
 
-        foreach ($modelsToTry as $modelName) {
-            $url = "https://generativelanguage.googleapis.com/v1beta/models/{$modelName}:generateContent?key=" . $aiConfig->ai_api_key;
+        // A staff member may have taken over while the provider was responding.
+        $latest = $this->db->table('tb_chat_sessions')->where('session_id', $session->session_id)->get()->getRow();
+        if (!$latest || (!$manual && (int) $latest->is_bot_paused === 1)) return null;
 
-            try {
-                $res = $client->post($url, [
-                    'json' => [
-                        'systemInstruction' => [
-                            'parts' => [['text' => $systemInstruction]]
-                        ],
-                        'contents' => $contents,
-                        'generationConfig' => [
-                            'temperature'     => (float)$aiConfig->ai_temperature,
-                            'maxOutputTokens' => (int)$aiConfig->ai_max_tokens,
-                        ]
-                    ],
-                    'http_errors' => false,
-                    'timeout'     => 15
-                ]);
+        $now = date('Y-m-d H:i:s');
+        $this->db->table('tb_chat_messages')->insert([
+            'session_id' => $session->session_id,
+            'sender_type' => 'system',
+            'sender_name' => 'น้องกุหลาบ (SKJ AI Assistant)',
+            'message' => $reply['text'],
+            'is_bot' => 1,
+            'is_read' => 0,
+            'created_at' => $now,
+        ]);
+        $botMsgId = $this->db->insertID();
+        $this->db->table('tb_chat_sessions')->where('session_id', $session->session_id)
+            ->set('unread_user_count', 'unread_user_count + 1', false)
+            ->set('updated_at', $now)->update();
+        return $this->db->table('tb_chat_messages')->where('message_id', $botMsgId)->get()->getRow();
 
-                $result = json_decode($res->getBody(), true);
-                if (isset($result['candidates'][0]['content']['parts'][0]['text'])) {
-                    $botText = trim($result['candidates'][0]['content']['parts'][0]['text']);
-                    $now = date('Y-m-d H:i:s');
-
-                    $this->db->table('tb_chat_messages')->insert([
-                        'session_id'  => $session->session_id,
-                        'sender_type' => 'system',
-                        'sender_name' => 'น้องกุหลาบ (SKJ AI Assistant)',
-                        'message'     => $botText,
-                        'is_bot'      => 1,
-                        'is_read'     => 1,
-                        'created_at'  => $now
-                    ]);
-                    $botMsgId = $this->db->insertID();
-
-                    $this->db->table('tb_chat_sessions')->where('session_id', $session->session_id)->update([
-                        'updated_at'        => $now,
-                        'unread_user_count' => (int)$session->unread_user_count + 1
-                    ]);
-
-                    return $this->db->table('tb_chat_messages')->where('message_id', $botMsgId)->get()->getRow();
-                } else if (isset($result['error'])) {
-                    log_message('error', "Gemini AI Error ({$modelName}): " . json_encode($result['error'], JSON_UNESCAPED_UNICODE));
-                }
-            } catch (\Exception $e) {
-                log_message('error', "Gemini AI Exception ({$modelName}): " . $e->getMessage());
-            }
-        }
-
-        return null;
     }
 }

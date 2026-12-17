@@ -129,6 +129,9 @@
                                 </td>
                                 <td class="small text-muted"><?= date('d/m/Y H:i', strtotime($item->created_at)) ?></td>
                                 <td class="text-end text-nowrap">
+                                    <button class="btn btn-sm btn-outline-primary" onclick="editKnowledge(<?= (int) $item->knowledge_id ?>)" title="ดูและแก้ไขข้อมูล" aria-label="ดูและแก้ไขข้อมูล">
+                                        <i class="fa-solid fa-pen"></i>
+                                    </button>
                                     <button class="btn btn-sm btn-icon-sm btn-outline-danger" onclick="deleteKnowledge(<?= $item->knowledge_id ?>)" title="ลบข้อมูล">
                                         <i class="fa-solid fa-trash"></i>
                                     </button>
@@ -229,7 +232,47 @@
     </div>
 </div>
 
+<div class="modal fade" id="editKnowledgeModal" tabindex="-1" aria-labelledby="editKnowledgeTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <form id="editKnowledgeForm" class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header"><h5 class="modal-title" id="editKnowledgeTitle">ดูและแก้ไขข้อมูลความรู้</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="ปิด"></button></div>
+            <div class="modal-body">
+                <label class="form-label" for="editKnowledgeName">หัวข้อ</label>
+                <input class="form-control mb-3" id="editKnowledgeName" name="title" required>
+                <label class="form-label" for="editKnowledgeContent">เนื้อหา</label>
+                <textarea class="form-control" id="editKnowledgeContent" name="content" rows="14" required></textarea>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">ยกเลิก</button><button type="submit" class="btn btn-primary">บันทึก</button></div>
+        </form>
+    </div>
+</div>
+
 <script>
+    let editingKnowledgeId = null;
+    async function editKnowledge(id) {
+        try {
+            const response = await fetch(`${BASE_URL}/knowledge/item/${id}`);
+            const data = await response.json();
+            if (!response.ok || data.status !== 'success') throw new Error(data.message || 'ไม่สามารถโหลดข้อมูลได้');
+            editingKnowledgeId = id;
+            document.getElementById('editKnowledgeName').value = data.item.title;
+            document.getElementById('editKnowledgeContent').value = data.item.content;
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('editKnowledgeModal')).show();
+        } catch (error) { Swal.fire('เกิดข้อผิดพลาด', error.message, 'error'); }
+    }
+    document.getElementById('editKnowledgeForm').addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const button = this.querySelector('[type="submit"]');
+        button.disabled = true;
+        try {
+            const response = await fetch(`${BASE_URL}/knowledge/update/${editingKnowledgeId}`, {method: 'POST', body: new FormData(this)});
+            const data = await response.json();
+            if (!response.ok || data.status !== 'success') throw new Error(data.message || 'ไม่สามารถบันทึกข้อมูลได้');
+            await Swal.fire('สำเร็จ', data.message, 'success');
+            location.reload();
+        } catch (error) { Swal.fire('เกิดข้อผิดพลาด', error.message, 'error'); }
+        finally { button.disabled = false; }
+    });
     function submitUrlForm(e) {
         e.preventDefault();
         const form = e.target;

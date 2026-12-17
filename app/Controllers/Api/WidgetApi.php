@@ -209,9 +209,18 @@ class WidgetApi extends BaseController
             return $this->response->setJSON(['status' => 'error', 'message' => 'ไฟล์ไม่ถูกต้อง']);
         }
 
-        $allowedExts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'zip'];
+        $allowedMimes = [
+            'jpg' => ['image/jpeg'], 'jpeg' => ['image/jpeg'], 'png' => ['image/png'],
+            'gif' => ['image/gif'], 'webp' => ['image/webp'], 'pdf' => ['application/pdf'],
+            'doc' => ['application/msword'],
+            'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+            'xls' => ['application/vnd.ms-excel', 'application/cdfv2'],
+            'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+            'zip' => ['application/zip', 'application/x-zip', 'application/x-zip-compressed'],
+        ];
         $ext = strtolower($file->getClientExtension());
-        if (!in_array($ext, $allowedExts)) {
+        $mime = strtolower($file->getMimeType() ?? '');
+        if (!isset($allowedMimes[$ext]) || !in_array($mime, $allowedMimes[$ext], true)) {
             return $this->response->setJSON(['status' => 'error', 'message' => 'นามสกุลไฟล์ไม่ถูกต้อง']);
         }
 
@@ -279,137 +288,7 @@ class WidgetApi extends BaseController
 
     protected function tryAiReply($session, $userMsg)
     {
-        if (empty($userMsg)) return null;
-
-        $aiConfig = $this->db->table('tb_chat_ai_config')->where('ai_id', 1)->get()->getRow();
-        if (!$aiConfig || $aiConfig->ai_status !== 'on' || empty($aiConfig->ai_api_key)) {
-            return null;
-        }
-
-        // Load Knowledge Base
-        $knowledgeItems = $this->db->table('tb_chat_ai_knowledge')->where('status', 'on')->get()->getResult();
-        $knowledgeText = '';
-        foreach ($knowledgeItems as $k) {
-            $knowledgeText .= "--- ข้อมูล: {$k->title} ---\n" . mb_substr($k->content, 0, 2000) . "\n\n";
-        }
-
-        $formatGuide = "\n\nกฎการตอบคำถาม:\n"
-                     . "- เขียนข้อความให้อ่านง่าย กระชับ เป็นระเบียบ เว้นบรรทัดแบบธรรมชาติพอดีๆ (ไม่เว้นบรรทัดว่างเปล่าระหว่างรายการ ให้แสดงรายการหรือรายชื่อเรียงติดกันอย่างเป็นระเบียบ)\n"
-                     . "- หากมีลิงก์ ให้แสดงเป็นบรรทัดเดี่ยวชัดเจน เช่น '👉 [คลิกที่นี่เพื่อเข้าสู่ระบบรับสมัคร](https://admission.skj.ac.th)'\n"
-                     . "- หากมีเบอร์โทรศัพท์ ให้ระบุเบอร์หลักเพียง 1-2 เบอร์อย่างกระชับ เช่น '📞 โทร. 056-009-667 หรือ 056-200-765' ระบบจะแปลงเป็นปุ่มโทรด่วนให้อัตโนมัติ\n"
-                     . "- ตอบด้วยความเป็นมิตร อบอุ่น สุภาพ ไพเราะ ใช้คำลงท้าย ค่ะ/นะคะ ในนาม 'น้องกุหลาบ (SKJ AI Assistant)' 🌸\n"
-                     . "- หากคำถามเป็นเรื่องส่วนบุคคลที่ไม่มีในระบบ หรือต้องการติดต่อเจ้าหน้าที่ ให้แนะนำโทร 056-009-667 หรือพิมพ์ฝากชื่อ-เบอร์โทรไว้ในแชทเพื่อให้คุณครูติดต่อกลับนะคะ";
-
-        $systemInstruction = ($aiConfig->ai_system_prompt ?? '') . $formatGuide . "\n\n"
-                           . "คลังข้อมูลอ้างอิงของโรงเรียน (Knowledge Base):\n" . $knowledgeText;
-
-        $primaryModel = $aiConfig->ai_model ?: 'gemini-3.5-flash';
-        $client = \Config\Services::curlrequest();
-
-        // Fetch last 6 messages for context
-        $history = $this->db->table('tb_chat_messages')
-            ->where('session_id', $session->session_id)
-            ->orderBy('created_at', 'DESC')
-            ->limit(6)
-            ->get()
-            ->getResult();
-        $history = array_reverse($history);
-
-        $rawContents = [];
-        foreach ($history as $h) {
-            $msgText = trim($h->message ?? '');
-            if ($msgText === '') continue;
-            $rawContents[] = [
-                'role'  => ($h->sender_type === 'user') ? 'user' : 'model',
-                'parts' => [['text' => $msgText]]
-            ];
-        }
-
-        // Normalize consecutive turns with the same role for Gemini API compliance
-        $contents = [];
-        foreach ($rawContents as $item) {
-            $lastIdx = count($contents) - 1;
-            if ($lastIdx >= 0 && $contents[$lastIdx]['role'] === $item['role']) {
-                $contents[$lastIdx]['parts'][] = $item['parts'][0];
-            } else {
-                $contents[] = $item;
-            }
-        }
-
-        if (empty($contents)) {
-            $contents[] = [
-                'role'  => 'user',
-                'parts' => [['text' => $userMsg]]
-            ];
-        }
-
-        // Try primary model first, with fallbacks to fast active Gemini models
-        $modelsToTry = array_values(array_unique(array_filter([
-            $primaryModel,
-            'gemini-3.5-flash',
-            'gemini-3.5-flash-lite',
-            'gemini-flash-latest',
-            'gemini-3.1-flash-lite'
-        ])));
-
-        foreach ($modelsToTry as $modelName) {
-            $url = "https://generativelanguage.googleapis.com/v1beta/models/{$modelName}:generateContent?key=" . $aiConfig->ai_api_key;
-
-            try {
-                $res = $client->post($url, [
-                    'json' => [
-                        'systemInstruction' => [
-                            'parts' => [['text' => $systemInstruction]]
-                        ],
-                        'contents' => $contents,
-                        'generationConfig' => [
-                            'temperature'     => (float)$aiConfig->ai_temperature,
-                            'maxOutputTokens' => (int)$aiConfig->ai_max_tokens,
-                        ]
-                    ],
-                    'http_errors' => false,
-                    'timeout'     => 15
-                ]);
-
-                $result = json_decode($res->getBody(), true);
-                if (isset($result['candidates'][0]['content']['parts'][0]['text'])) {
-                    $botText = trim($result['candidates'][0]['content']['parts'][0]['text']);
-                    $now = date('Y-m-d H:i:s');
-
-                    $this->db->table('tb_chat_messages')->insert([
-                        'session_id'  => $session->session_id,
-                        'sender_type' => 'system',
-                        'sender_name' => 'น้องกุหลาบ (SKJ AI Assistant)',
-                        'message'     => $botText,
-                        'is_bot'      => 1,
-                        'is_read'     => 1,
-                        'created_at'  => $now
-                    ]);
-                    $botMsgId = $this->db->insertID();
-
-                    $this->db->table('tb_chat_sessions')->where('session_id', $session->session_id)->update([
-                        'updated_at'        => $now,
-                        'unread_user_count' => $session->unread_user_count + 1
-                    ]);
-
-                    return [
-                        'message_id'  => $botMsgId,
-                        'session_id'  => $session->session_id,
-                        'sender_type' => 'system',
-                        'sender_name' => 'น้องกุหลาบ (SKJ AI Assistant)',
-                        'message'     => $botText,
-                        'is_bot'      => 1,
-                        'is_read'     => 1,
-                        'created_at'  => $now
-                    ];
-                } else if (isset($result['error'])) {
-                    log_message('error', "Gemini AI Error ({$modelName}): " . json_encode($result['error'], JSON_UNESCAPED_UNICODE));
-                }
-            } catch (\Exception $e) {
-                log_message('error', "Gemini AI Exception ({$modelName}): " . $e->getMessage());
-            }
-        }
-
-        return null;
+        $reply = $this->generateAiReplyForSession($session, $userMsg);
+        return $reply ? (array) $reply : null;
     }
 }

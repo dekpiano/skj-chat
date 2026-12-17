@@ -60,6 +60,8 @@ $routes->group('knowledge', function ($routes) {
     $routes->post('save-url', 'Knowledge::saveUrl');
     $routes->post('upload-file', 'Knowledge::uploadFile');
     $routes->post('save-text', 'Knowledge::saveText');
+    $routes->get('item/(:num)', 'Knowledge::item/$1');
+    $routes->post('update/(:num)', 'Knowledge::update/$1');
     $routes->post('toggle/(:num)', 'Knowledge::toggle/$1');
     $routes->post('delete/(:num)', 'Knowledge::delete/$1');
 });

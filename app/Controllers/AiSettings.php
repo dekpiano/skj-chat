@@ -14,7 +14,7 @@ class AiSettings extends BaseController
         $aiConfig = $aiModel->find(1);
 
         $data = [
-            'title'      => 'ตั้งค่า Google Gemini AI Assistant',
+            'title'      => 'ตั้งค่า AI Assistant',
             'activeMenu' => 'ai_settings',
             'aiConfig'   => $aiConfig,
         ];
@@ -32,17 +32,37 @@ class AiSettings extends BaseController
         $status       = $this->request->getPost('ai_status') === 'on' ? 'on' : 'off';
         $temperature  = (float)$this->request->getPost('ai_temperature');
         $maxTokens    = (int)$this->request->getPost('ai_max_tokens');
+        $provider     = $this->request->getPost('ai_provider');
+        $openaiKey    = trim($this->request->getPost('openai_api_key') ?? '');
+        $openaiModel  = trim($this->request->getPost('openai_model') ?? 'gpt-4o-mini');
+        $groqKey      = trim($this->request->getPost('groq_api_key') ?? '');
+        $groqModel    = trim($this->request->getPost('groq_model') ?? 'openai/gpt-oss-20b');
+        $fallback     = $this->request->getPost('ai_fallback_provider');
+        $fallbackOn   = $this->request->getPost('ai_fallback_enabled') === 'on';
+        if (!in_array($provider, ['gemini', 'openai', 'groq'], true) || !in_array($fallback, ['gemini', 'openai', 'groq'], true) || ($fallbackOn && $fallback === $provider) || !preg_match('/^[a-zA-Z0-9._-]{1,100}$/', $openaiModel) || !preg_match('/^[a-zA-Z0-9._\/-]{1,100}$/', $groqModel)) {
+            return $this->response->setStatusCode(422)->setJSON(['status' => 'error', 'message' => 'ผู้ให้บริการหรือชื่อโมเดลไม่ถูกต้อง']);
+        }
 
         $aiModel = new AiConfigModel();
-        $aiModel->update(1, [
-            'ai_api_key'       => $apiKey,
+        $settings = [
+            'ai_provider'      => $provider,
+            'openai_model'     => $openaiModel,
+            'groq_model'       => $groqModel,
+            'ai_fallback_provider' => $fallback,
+            'ai_fallback_enabled' => $fallbackOn ? 1 : 0,
             'ai_model'         => $model,
             'ai_system_prompt' => $systemPrompt,
             'ai_status'        => $status,
-            'ai_temperature'   => $temperature ?: 0.7,
-            'ai_max_tokens'    => $maxTokens ?: 500,
+            'ai_temperature'   => max(0, min(1, $temperature)),
+            'ai_max_tokens'    => max(100, min(8192, $maxTokens ?: 500)),
             'updated_at'       => date('Y-m-d H:i:s'),
-        ]);
+        ];
+        if ($apiKey !== '') $settings['ai_api_key'] = $apiKey;
+        if ($openaiKey !== '') $settings['openai_api_key'] = $openaiKey;
+        if ($groqKey !== '') $settings['groq_api_key'] = $groqKey;
+        if (!$aiModel->update(1, $settings)) {
+            return $this->response->setStatusCode(500)->setJSON(['status' => 'error', 'message' => 'ไม่สามารถบันทึกการตั้งค่าได้']);
+        }
 
         return $this->response->setJSON([
             'status'  => 'success',
@@ -52,83 +72,29 @@ class AiSettings extends BaseController
 
     public function testAi()
     {
-        if ($redir = $this->checkAuth()) return $redir;
-
-        $prompt = trim($this->request->getPost('prompt') ?? 'สวัสดีครับ โรงเรียนเปิดรับสมัครเมื่อไหร่ครับ');
-
-        $aiModel = new AiConfigModel();
-        $aiConfig = $aiModel->find(1);
-
-        if (!$aiConfig || empty($aiConfig->ai_api_key)) {
-            return $this->response->setJSON([
-                'status'  => 'error',
-                'message' => 'ยังไม่ได้ระบุ Google Gemini API Key ในระบบ'
-            ]);
+        if ($redir = $this->requireRole(['superadmin', 'admin'])) return $redir;
+        $prompt = trim($this->request->getPost('prompt') ?? '');
+        $provider = $this->request->getPost('provider') ?? 'configured';
+        if (!in_array($provider, ['configured', 'gemini', 'openai', 'groq'], true)) {
+            return $this->response->setStatusCode(422)->setJSON(['status' => 'error', 'message' => 'ผู้ให้บริการที่เลือกไม่ถูกต้อง']);
         }
-
-        // Test API call to Gemini
-        $primaryModel = $aiConfig->ai_model ?: 'gemini-3.5-flash';
-        $client = \Config\Services::curlrequest();
-
-        $payload = [
-            'contents' => [
-                [
-                    'role'  => 'user',
-                    'parts' => [
-                        ['text' => $prompt]
-                    ]
-                ]
-            ],
-            'generationConfig' => [
-                'temperature'     => (float)$aiConfig->ai_temperature,
-                'maxOutputTokens' => (int)$aiConfig->ai_max_tokens,
-            ]
-        ];
-
-        if (!empty($aiConfig->ai_system_prompt)) {
-            $payload['systemInstruction'] = [
-                'parts' => [
-                    ['text' => $aiConfig->ai_system_prompt]
-                ]
-            ];
+        $config = (new AiConfigModel())->find(1);
+        if (!$config || $prompt === '') {
+            return $this->response->setStatusCode(422)->setJSON(['status' => 'error', 'message' => 'กรุณาระบุคำถามและตั้งค่า AI']);
         }
-
-        $modelsToTry = array_values(array_unique(array_filter([
-            $primaryModel,
-            'gemini-3.5-flash',
-            'gemini-3.5-flash-lite',
-            'gemini-flash-latest',
-            'gemini-3.1-flash-lite'
-        ])));
-
-        $lastError = 'ไม่สามารถสร้างคำตอบจาก Gemini ได้';
-        foreach ($modelsToTry as $modelName) {
-            $url = "https://generativelanguage.googleapis.com/v1beta/models/{$modelName}:generateContent?key=" . $aiConfig->ai_api_key;
-            try {
-                $res = $client->post($url, [
-                    'json'        => $payload,
-                    'http_errors' => false,
-                    'timeout'     => 15
-                ]);
-
-                $result = json_decode($res->getBody(), true);
-                if (isset($result['candidates'][0]['content']['parts'][0]['text'])) {
-                    $reply = $result['candidates'][0]['content']['parts'][0]['text'];
-                    return $this->response->setJSON([
-                        'status' => 'success',
-                        'reply'  => $reply,
-                    ]);
-                } else if (isset($result['error']['message'])) {
-                    $lastError = $result['error']['message'];
-                }
-            } catch (\Exception $e) {
-                $lastError = $e->getMessage();
+        if ($provider !== 'configured') {
+            $keyField = ['gemini' => 'ai_api_key', 'openai' => 'openai_api_key', 'groq' => 'groq_api_key'][$provider];
+            if (empty($config->{$keyField})) {
+                return $this->response->setStatusCode(422)->setJSON(['status' => 'error', 'message' => 'ยังไม่ได้บันทึก API key ของผู้ให้บริการที่เลือก']);
             }
+            $config->ai_provider = $provider;
+            $config->ai_fallback_enabled = 0;
         }
-
-        return $this->response->setJSON([
-            'status'  => 'error',
-            'message' => $lastError
+        $ai = new \App\Libraries\AiProvider();
+        $result = $ai->generate($config, $config->ai_system_prompt ?? '', [
+            ['role' => 'user', 'parts' => [['text' => $prompt]]],
         ]);
+        if (!$result) return $this->response->setJSON(['status' => 'error', 'message' => $ai->getLastFailure() ?? 'ไม่สามารถเชื่อมต่อผู้ให้บริการที่ตั้งค่าไว้ได้']);
+        return $this->response->setJSON(['status' => 'success', 'reply' => $result['text'], 'provider' => $result['provider']]);
     }
 }

@@ -100,34 +100,60 @@ class Knowledge extends BaseController
         }
 
         $ext = strtolower($file->getClientExtension());
-        if (!in_array($ext, ['txt', 'pdf', 'doc', 'docx', 'csv', 'json'])) {
+        if (!in_array($ext, ['txt', 'pdf', 'docx', 'csv', 'json'], true)) {
             return $this->response->setJSON(['status' => 'error', 'message' => 'รองรับเฉพาะไฟล์ .txt, .pdf, .docx, .csv']);
         }
 
-        $uploadDir = FCPATH . 'uploads/knowledge/';
-        if (!is_dir($uploadDir)) mkdir($uploadDir, 0777, true);
+        $allowedMimes = [
+            'txt' => ['text/plain'],
+            'csv' => ['text/plain', 'text/csv', 'application/csv'],
+            'json' => ['application/json', 'text/plain'],
+            'pdf' => ['application/pdf'],
+            'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip'],
+        ];
+        if (!in_array(strtolower($file->getMimeType()), $allowedMimes[$ext], true)) {
+            return $this->response->setStatusCode(422)->setJSON(['status' => 'error', 'message' => 'ชนิดไฟล์ไม่ตรงกับนามสกุล']);
+        }
 
+        if ($file->getSize() > 10 * 1024 * 1024) {
+            return $this->response->setStatusCode(422)->setJSON(['status' => 'error', 'message' => 'ไฟล์ต้องมีขนาดไม่เกิน 10 MB']);
+        }
+        $fullPath = $file->getTempName();
+        $content = '';
+        if (in_array($ext, ['txt', 'csv', 'json'], true)) {
+            $content = file_get_contents($fullPath);
+        } elseif ($ext === 'docx') {
+            $zip = new \ZipArchive();
+            if ($zip->open($fullPath) === true) {
+                $entry = $zip->statName('word/document.xml');
+                if ($entry && $entry['size'] <= 20 * 1024 * 1024) {
+                    $xml = $zip->getFromName('word/document.xml');
+                    $xml = preg_replace('/<\/w:p\s*>/u', "\n", $xml);
+                    $content = html_entity_decode(strip_tags($xml), ENT_QUOTES | ENT_XML1, 'UTF-8');
+                }
+                $zip->close();
+            }
+        } elseif (function_exists('shell_exec')) {
+            $content = shell_exec('pdftotext -enc UTF-8 ' . escapeshellarg($fullPath) . ' - 2>/dev/null') ?? '';
+        }
+        if (!is_string($content) || !mb_check_encoding($content, 'UTF-8') || trim($content) === '') {
+            return $this->response->setStatusCode(422)->setJSON(['status' => 'error', 'message' => 'ไม่สามารถอ่านข้อความจากไฟล์ได้ โปรดตรวจสอบไฟล์หรือใช้ไฟล์ข้อความ']);
+        }
+
+        $uploadDir = WRITEPATH . 'uploads/knowledge/';
+        if (!is_dir($uploadDir)) mkdir($uploadDir, 0750, true);
         $newName = $file->getRandomName();
         $file->move($uploadDir, $newName);
-        $fullPath = $uploadDir . $newName;
-
-        $content = '';
-        if ($ext === 'txt' || $ext === 'csv' || $ext === 'json') {
-            $content = file_get_contents($fullPath);
-        } else {
-            // Basic text placeholder for binary docs or plain read
-            $content = "ไฟล์เอกสารแนบ: " . $file->getClientName() . "\n" . @file_get_contents($fullPath);
-        }
 
         $knowledgeModel = new KnowledgeModel();
         $knowledgeModel->insert([
             'title'       => $title ?: $file->getClientName(),
             'source_type' => in_array($ext, ['pdf', 'doc', 'docx']) ? $ext : 'file',
-            'file_path'   => base_url('uploads/knowledge/' . $newName),
+            'file_path'   => 'writable/uploads/knowledge/' . $newName,
             'file_name'   => $file->getClientName(),
             'file_type'   => $ext,
             'file_size'   => $file->getSize(),
-            'content'     => mb_substr($content, 0, 15000),
+            'content'     => $content,
             'char_count'  => mb_strlen($content),
             'status'      => 'on',
         ]);
@@ -175,6 +201,42 @@ class Knowledge extends BaseController
         $knowledgeModel->update($id, ['status' => $newStatus]);
 
         return $this->response->setJSON(['status' => 'success', 'new_status' => $newStatus]);
+    }
+
+    public function item($id)
+    {
+        if ($redir = $this->checkAuth()) return $redir;
+
+        $item = (new KnowledgeModel())->find($id);
+        if (!$item) {
+            return $this->response->setStatusCode(404)->setJSON(['status' => 'error', 'message' => 'ไม่พบข้อมูล']);
+        }
+
+        return $this->response->setJSON([
+            'status' => 'success',
+            'item' => ['title' => $item->title, 'content' => $item->content],
+        ]);
+    }
+
+    public function update($id)
+    {
+        if ($redir = $this->checkAuth()) return $redir;
+
+        $model = new KnowledgeModel();
+        if (!$model->find($id)) {
+            return $this->response->setStatusCode(404)->setJSON(['status' => 'error', 'message' => 'ไม่พบข้อมูล']);
+        }
+
+        $title = trim($this->request->getPost('title') ?? '');
+        $content = trim($this->request->getPost('content') ?? '');
+        if ($title === '' || $content === '') {
+            return $this->response->setStatusCode(422)->setJSON(['status' => 'error', 'message' => 'กรุณากรอกหัวข้อและเนื้อหา']);
+        }
+
+        if (!$model->update($id, ['title' => $title, 'content' => $content, 'char_count' => mb_strlen($content)])) {
+            return $this->response->setStatusCode(500)->setJSON(['status' => 'error', 'message' => 'ไม่สามารถบันทึกข้อมูลได้']);
+        }
+        return $this->response->setJSON(['status' => 'success', 'message' => 'บันทึกข้อมูลเรียบร้อย']);
     }
 
     public function delete($id)

@@ -14,6 +14,12 @@ class AiConfigModel extends Model
     protected $protectFields    = true;
     protected $allowedFields    = [
         'ai_provider',
+        'openai_api_key',
+        'openai_model',
+        'ai_fallback_enabled',
+        'ai_fallback_provider',
+        'groq_api_key',
+        'groq_model',
         'ai_api_key',
         'ai_model',
         'ai_system_prompt',
